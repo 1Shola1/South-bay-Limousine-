@@ -1,6 +1,6 @@
 {
-  "name": "",
-  "description": "",
+  "name": "South Bay Limousine",
+  "description": "Luxury private chauffeur and airport limousine service in Rancho Palos Verdes, Palos Verdes Estates, San Pedro, LAX, LGB, and SNA.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

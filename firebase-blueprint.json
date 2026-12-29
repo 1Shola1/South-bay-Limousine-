@@ -1,0 +1,271 @@
+{
+  "entities": {
+    "QuoteRequest": {
+      "title": "QuoteRequest",
+      "description": "A customer transportation quote request or confirmed chauffeur booking.",
+      "type": "object",
+      "properties": {
+        "referenceCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9\\-]+$",
+          "description": "Human-readable booking reference code."
+        },
+        "customerUid": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID if signed in, or 'guest' for anonymous submission."
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Passenger or contact full name."
+        },
+        "customerEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "description": "Contact email address for booking confirmation."
+        },
+        "customerPhone": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 30,
+          "description": "Contact telephone number."
+        },
+        "serviceType": {
+          "type": "string",
+          "enum": [
+            "airport_lax",
+            "airport_lgb",
+            "airport_sna",
+            "hourly",
+            "corporate",
+            "special_event"
+          ]
+        },
+        "vehicleClass": {
+          "type": "string",
+          "enum": ["executive_sedan", "luxury_suv"]
+        },
+        "pickupAddress": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300
+        },
+        "destinationAddress": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300
+        },
+        "pickupDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "pickupTime": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 10,
+          "pattern": "^[0-9]{2}:[0-9]{2}$"
+        },
+        "passengers": {
+          "type": "integer"
+        },
+        "luggageCount": {
+          "type": "integer"
+        },
+        "waitMinutes": {
+          "type": "integer"
+        },
+        "estimatedDistanceMiles": {
+          "type": "number"
+        },
+        "estimatedDurationMinutes": {
+          "type": "integer"
+        },
+        "estimatedMinPrice": {
+          "type": "number"
+        },
+        "estimatedMaxPrice": {
+          "type": "number"
+        },
+        "flightNumber": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "quoted",
+            "confirmed",
+            "completed",
+            "declined",
+            "cancelled"
+          ]
+        },
+        "finalPrice": {
+          "type": "number"
+        },
+        "ownerNotes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "referenceCode",
+        "customerUid",
+        "customerName",
+        "customerEmail",
+        "customerPhone",
+        "serviceType",
+        "vehicleClass",
+        "pickupAddress",
+        "destinationAddress",
+        "pickupDate",
+        "pickupTime",
+        "passengers",
+        "luggageCount",
+        "waitMinutes",
+        "estimatedMinPrice",
+        "estimatedMaxPrice",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PricingConfig": {
+      "title": "PricingConfig",
+      "description": "Owner-configured indicative pricing ranges and quote estimator multipliers.",
+      "type": "object",
+      "properties": {
+        "laxMin": { "type": "number" },
+        "laxMax": { "type": "number" },
+        "lgbMin": { "type": "number" },
+        "lgbMax": { "type": "number" },
+        "snaMin": { "type": "number" },
+        "snaMax": { "type": "number" },
+        "hourlyMin": { "type": "number" },
+        "hourlyMax": { "type": "number" },
+        "corporateMin": { "type": "number" },
+        "corporateMax": { "type": "number" },
+        "eventMin": { "type": "number" },
+        "eventMax": { "type": "number" },
+        "sedanBase": { "type": "number" },
+        "suvBase": { "type": "number" },
+        "perMileRate": { "type": "number" },
+        "waitHourlyRate": { "type": "number" },
+        "pricingDisclaimer": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "laxMin",
+        "laxMax",
+        "lgbMin",
+        "lgbMax",
+        "snaMin",
+        "snaMax",
+        "hourlyMin",
+        "hourlyMax",
+        "corporateMin",
+        "corporateMax",
+        "eventMin",
+        "eventMax",
+        "sedanBase",
+        "suvBase",
+        "perMileRate",
+        "waitHourlyRate",
+        "pricingDisclaimer",
+        "updatedAt"
+      ]
+    },
+    "BlockedDate": {
+      "title": "BlockedDate",
+      "description": "A calendar date marked unavailable for new chauffeur bookings.",
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "isBlocked": { "type": "boolean" },
+        "reasonLabel": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["date", "isBlocked", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized business owner/admin record.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "dispatcher"]
+        }
+      },
+      "required": ["uid", "email", "role"]
+    }
+  },
+  "firestore": {
+    "/quoteRequests/{requestId}": {
+      "schema": { "$ref": "QuoteRequest" },
+      "description": "Private customer quote requests and reservations. Readable only by owner/admin or authenticated creator."
+    },
+    "/pricingConfig/{configId}": {
+      "schema": { "$ref": "PricingConfig" },
+      "description": "Publicly readable indicative pricing guidance managed solely by owner/admin."
+    },
+    "/blockedDates/{dateId}": {
+      "schema": { "$ref": "BlockedDate" },
+      "description": "Calendar dates unavailable for new reservations, managed by owner/admin."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "AdminUser" },
+      "description": "Protected admin role lookup collection."
+    }
+  }
+}

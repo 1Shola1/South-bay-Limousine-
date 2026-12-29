@@ -1,0 +1,242 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'sholaadebc0@gmail.com' ||
+        request.auth.token.email == 'southbaylimousiness@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidEmailString(email) {
+      return email is string && email.size() >= 5 && email.size() <= 160 && email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    function isValidQuoteRequest(data) {
+      return data.keys().hasAll([
+          'referenceCode',
+          'customerUid',
+          'customerName',
+          'customerEmail',
+          'customerPhone',
+          'serviceType',
+          'vehicleClass',
+          'pickupAddress',
+          'destinationAddress',
+          'pickupDate',
+          'pickupTime',
+          'passengers',
+          'luggageCount',
+          'waitMinutes',
+          'estimatedMinPrice',
+          'estimatedMaxPrice',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'referenceCode',
+          'customerUid',
+          'customerName',
+          'customerEmail',
+          'customerPhone',
+          'serviceType',
+          'vehicleClass',
+          'pickupAddress',
+          'destinationAddress',
+          'pickupDate',
+          'pickupTime',
+          'passengers',
+          'luggageCount',
+          'waitMinutes',
+          'estimatedDistanceMiles',
+          'estimatedDurationMinutes',
+          'estimatedMinPrice',
+          'estimatedMaxPrice',
+          'flightNumber',
+          'notes',
+          'status',
+          'finalPrice',
+          'ownerNotes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.referenceCode is string && data.referenceCode.size() >= 6 && data.referenceCode.size() <= 24 && data.referenceCode.matches('^[A-Z0-9\\-]+$')
+        && data.customerUid is string && data.customerUid.size() >= 3 && data.customerUid.size() <= 128 && data.customerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120
+        && isValidEmailString(data.customerEmail)
+        && data.customerPhone is string && data.customerPhone.size() >= 7 && data.customerPhone.size() <= 30
+        && data.serviceType in ['airport_lax', 'airport_lgb', 'airport_sna', 'hourly', 'corporate', 'special_event']
+        && data.vehicleClass in ['executive_sedan', 'luxury_suv']
+        && data.pickupAddress is string && data.pickupAddress.size() >= 3 && data.pickupAddress.size() <= 300
+        && data.destinationAddress is string && data.destinationAddress.size() >= 3 && data.destinationAddress.size() <= 300
+        && data.pickupDate is string && data.pickupDate.size() == 10 && data.pickupDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.pickupTime is string && data.pickupTime.size() >= 4 && data.pickupTime.size() <= 10 && data.pickupTime.matches('^[0-9]{2}:[0-9]{2}$')
+        && data.passengers is int && data.passengers >= 1 && data.passengers <= 7
+        && data.luggageCount is int && data.luggageCount >= 0 && data.luggageCount <= 10
+        && data.waitMinutes is int && data.waitMinutes >= 0 && data.waitMinutes <= 480
+        && (!('estimatedDistanceMiles' in data) || (data.estimatedDistanceMiles is number && data.estimatedDistanceMiles >= 0 && data.estimatedDistanceMiles <= 500))
+        && (!('estimatedDurationMinutes' in data) || (data.estimatedDurationMinutes is int && data.estimatedDurationMinutes >= 0 && data.estimatedDurationMinutes <= 1440))
+        && data.estimatedMinPrice is number && data.estimatedMinPrice >= 0 && data.estimatedMinPrice <= 50000
+        && data.estimatedMaxPrice is number && data.estimatedMaxPrice >= data.estimatedMinPrice && data.estimatedMaxPrice <= 50000
+        && (!('flightNumber' in data) || (data.flightNumber is string && data.flightNumber.size() <= 32))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000))
+        && data.status in ['pending', 'quoted', 'confirmed', 'completed', 'declined', 'cancelled']
+        && (!('finalPrice' in data) || (data.finalPrice is number && data.finalPrice >= 0 && data.finalPrice <= 50000))
+        && (!('ownerNotes' in data) || (data.ownerNotes is string && data.ownerNotes.size() <= 1000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPricingConfig(data) {
+      return data.keys().hasAll([
+          'laxMin', 'laxMax',
+          'lgbMin', 'lgbMax',
+          'snaMin', 'snaMax',
+          'hourlyMin', 'hourlyMax',
+          'corporateMin', 'corporateMax',
+          'eventMin', 'eventMax',
+          'sedanBase', 'suvBase',
+          'perMileRate', 'waitHourlyRate',
+          'pricingDisclaimer',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'laxMin', 'laxMax',
+          'lgbMin', 'lgbMax',
+          'snaMin', 'snaMax',
+          'hourlyMin', 'hourlyMax',
+          'corporateMin', 'corporateMax',
+          'eventMin', 'eventMax',
+          'sedanBase', 'suvBase',
+          'perMileRate', 'waitHourlyRate',
+          'pricingDisclaimer',
+          'updatedAt'
+        ])
+        && data.laxMin is number && data.laxMin >= 0 && data.laxMax is number && data.laxMax >= data.laxMin && data.laxMax <= 10000
+        && data.lgbMin is number && data.lgbMin >= 0 && data.lgbMax is number && data.lgbMax >= data.lgbMin && data.lgbMax <= 10000
+        && data.snaMin is number && data.snaMin >= 0 && data.snaMax is number && data.snaMax >= data.snaMin && data.snaMax <= 10000
+        && data.hourlyMin is number && data.hourlyMin >= 0 && data.hourlyMax is number && data.hourlyMax >= data.hourlyMin && data.hourlyMax <= 10000
+        && data.corporateMin is number && data.corporateMin >= 0 && data.corporateMax is number && data.corporateMax >= data.corporateMin && data.corporateMax <= 10000
+        && data.eventMin is number && data.eventMin >= 0 && data.eventMax is number && data.eventMax >= data.eventMin && data.eventMax <= 10000
+        && data.sedanBase is number && data.sedanBase >= 0 && data.sedanBase <= 5000
+        && data.suvBase is number && data.suvBase >= 0 && data.suvBase <= 5000
+        && data.perMileRate is number && data.perMileRate >= 0 && data.perMileRate <= 100
+        && data.waitHourlyRate is number && data.waitHourlyRate >= 0 && data.waitHourlyRate <= 1000
+        && data.pricingDisclaimer is string && data.pricingDisclaimer.size() <= 300
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBlockedDate(data) {
+      return data.keys().hasAll(['date', 'isBlocked', 'updatedAt'])
+        && data.keys().hasOnly(['date', 'isBlocked', 'reasonLabel', 'updatedAt'])
+        && data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.isBlocked is bool
+        && (!('reasonLabel' in data) || (data.reasonLabel is string && data.reasonLabel.size() <= 80))
+        && data.updatedAt is timestamp;
+    }
+
+    // Quote requests & reservations (PII isolated to owner/admin and authenticated creator)
+    match /quoteRequests/{requestId} {
+      allow create: if isValidId(requestId)
+        && isValidQuoteRequest(incoming())
+        && incoming().status == 'pending'
+        && !('finalPrice' in incoming())
+        && !('ownerNotes' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          incoming().customerUid == 'guest' ||
+          (isVerifiedUser() && incoming().customerUid == request.auth.uid)
+        );
+
+      allow get: if isValidId(requestId) && (
+        isAdmin() ||
+        (isVerifiedUser() && existing().customerUid != 'guest' && existing().customerUid == request.auth.uid)
+      );
+
+      allow list: if isAdmin() || (
+        isVerifiedUser() && resource.data.customerUid == request.auth.uid
+      );
+
+      allow update: if isValidId(requestId)
+        && isVerifiedUser()
+        && isValidQuoteRequest(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().referenceCode == existing().referenceCode
+        && incoming().customerUid == existing().customerUid
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'finalPrice', 'ownerNotes', 'updatedAt', 'pickupDate', 'pickupTime', 'vehicleClass', 'notes'
+          ])) ||
+          (
+            existing().customerUid != 'guest'
+            && existing().customerUid == request.auth.uid
+            && existing().status in ['pending', 'quoted']
+            && incoming().status == 'cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    // Publicly readable indicative pricing guidance, editable solely by admin
+    match /pricingConfig/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if false;
+      allow create, update: if isAdmin()
+        && isValidId(configId)
+        && isValidPricingConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Calendar availability blocked dates (no PII stored)
+    match /blockedDates/{dateId} {
+      allow get: if isValidId(dateId);
+      allow list: if isAdmin() || resource.data.isBlocked == true;
+      allow create, update: if isAdmin()
+        && isValidId(dateId)
+        && dateId == incoming().date
+        && isValidBlockedDate(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(dateId);
+    }
+
+    // Protected admin registry
+    match /admins/{adminId} {
+      allow get: if isVerifiedUser() && isValidId(adminId) && (
+        request.auth.uid == adminId || isAdmin()
+      );
+      allow list, create, update, delete: if false;
+    }
+  }
+}
