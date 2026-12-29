@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { APIProvider } from '@vis.gl/react-google-maps';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { collection, doc, getDoc, getDocs, limit, query, where } from 'firebase/firestore';
@@ -172,6 +172,10 @@ function ReferenceLuxuryApp() {
   const [openFaqIndex, setOpenFaqIndex] = useState<number>(1);
   const [footerCity, setFooterCity] = useState('');
 
+  const stepsTrackRef = useRef<HTMLDivElement | null>(null);
+  const showcaseTrackRef = useRef<HTMLDivElement | null>(null);
+  const testimonialsTrackRef = useRef<HTMLDivElement | null>(null);
+
   // Quick request banner state on Home (flows directly into Book page)
   const [quickPickup, setQuickPickup] = useState('Rancho Palos Verdes, CA');
   const [quickService, setQuickService] = useState<ServiceTypeId>('airport_lax');
@@ -326,16 +330,47 @@ function ReferenceLuxuryApp() {
   };
 
   const activeShowcaseList = collectionTab === 'services' ? SHOWCASE_SERVICES : SHOWCASE_FLEET;
-  const maxOffset = Math.max(0, activeShowcaseList.length - 3);
+  const maxOffset = Math.max(0, activeShowcaseList.length - 1);
   const clampedOffset = Math.min(showcaseOffset, maxOffset);
-  const visibleShowcaseCards = activeShowcaseList.slice(clampedOffset, clampedOffset + 3);
 
-  const maxTestimonialOffset = Math.max(0, TESTIMONIALS.length - 3);
+  const maxTestimonialOffset = Math.max(0, TESTIMONIALS.length - 1);
   const clampedTestimonialOffset = Math.min(testimonialOffset, maxTestimonialOffset);
-  const visibleTestimonials = TESTIMONIALS.slice(
-    clampedTestimonialOffset,
-    clampedTestimonialOffset + 3
-  );
+
+  const scrollTrackToIndex = (
+    ref: React.RefObject<HTMLDivElement | null>,
+    index: number
+  ) => {
+    const container = ref.current;
+    if (!container) return;
+    const card = container.children[index] as HTMLElement | undefined;
+    if (card) {
+      container.scrollTo({
+        left: card.offsetLeft - container.offsetLeft,
+        behavior: 'smooth',
+      });
+    }
+  };
+
+  const handleTrackScroll = (
+    ref: React.RefObject<HTMLDivElement | null>,
+    setter: React.Dispatch<React.SetStateAction<number>>,
+    maxIndex: number
+  ) => {
+    const container = ref.current;
+    if (!container || container.children.length === 0) return;
+    const scrollLeft = container.scrollLeft;
+    let closest = 0;
+    let minDist = Infinity;
+    Array.from(container.children).forEach((child, idx) => {
+      const el = child as HTMLElement;
+      const dist = Math.abs(el.offsetLeft - container.offsetLeft - scrollLeft);
+      if (dist < minDist) {
+        minDist = dist;
+        closest = idx;
+      }
+    });
+    setter(Math.min(maxIndex, closest));
+  };
 
   const quickEstimate = calculateQuoteEstimate(
     {
@@ -505,16 +540,15 @@ function ReferenceLuxuryApp() {
             })}
           </nav>
 
-          <button
-            type="button"
-            onClick={() => navigateToPage('quote')}
+          <a
+            href={BUSINESS_INFO.phoneHref}
             className="inline-flex items-center gap-2 sm:gap-2.5 pl-3.5 sm:pl-4 pr-1 sm:pr-1.5 py-1 sm:py-1.5 rounded-full bg-[#111111] text-white text-[12px] sm:text-[13px] font-medium hover:bg-[#2A2A27] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <span>Get a Quote</span>
+            <span>Call Us Now</span>
             <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white text-[#111111] inline-flex items-center justify-center">
               <ArrowUpRight className="w-3.5 h-3.5" />
             </span>
-          </button>
+          </a>
         </div>
 
         {/* Slide-down Minimalist Navigation Panel */}
@@ -652,8 +686,8 @@ function ReferenceLuxuryApp() {
             </section>
 
             {/* 02. BRAND MANIFESTO BAND — Knot Mark + Centered Muted Grey Statement */}
-            <section className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pt-12 pb-20 md:pt-14 md:pb-24">
-              <BrandKnotMark className="w-9 h-9 sm:w-10 sm:h-10 text-[#111111] mb-12 md:mb-16" />
+            <section className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pt-12 pb-20 md:pt-16 md:pb-28">
+              <BrandKnotMark className="w-9 h-9 sm:w-10 sm:h-10 text-[#111111] mb-14 md:mb-20" />
               <div className="max-w-[820px] mx-auto text-center reveal">
                 <h2 className="font-display text-[1.4rem] sm:text-[1.85rem] lg:text-[2.2rem] font-medium leading-[1.28] tracking-[-0.025em] text-[#7C7C78]">
                   Private chauffeur service, prepared fleet, personal care
@@ -663,13 +697,13 @@ function ReferenceLuxuryApp() {
               </div>
             </section>
 
-            {/* 03. WHY CHOOSE US — Reference-Proportioned 3 Line-Art Cards */}
-            <section id="why-choose-us" className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pb-20 md:pb-24 scroll-mt-20">
-              <h2 className="font-display text-[1.9rem] sm:text-[2.3rem] lg:text-[2.65rem] font-medium tracking-[-0.03em] text-[#111111] mb-8 reveal">
+            {/* 03. WHY CHOOSE US — Exact Reference 3 Light-Grey Line-Art Cards (Swipeable on Mobile) */}
+            <section id="why-choose-us" className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pb-20 md:pb-28 scroll-mt-20">
+              <h2 className="font-display text-[1.95rem] sm:text-[2.35rem] lg:text-[2.65rem] font-medium tracking-[-0.03em] text-[#111111] mb-8 reveal">
                 Why Choose Us
               </h2>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 lg:gap-6 reveal">
+              <div className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar gap-4 -mx-4 px-4 sm:mx-0 sm:px-0 sm:grid sm:grid-cols-3 sm:gap-5 lg:gap-6 sm:overflow-visible reveal">
                 {[
                   {
                     num: '01',
@@ -690,8 +724,11 @@ function ReferenceLuxuryApp() {
                     Illustration: ConciergeLineIllustration,
                   },
                 ].map(({ num, kicker, title, Illustration }) => (
-                  <div key={num} className="flex flex-col">
-                    <div className="relative bg-[#E7E7E5] rounded-lg aspect-[4/3.55] flex items-center justify-center p-6 sm:p-8 overflow-hidden">
+                  <div
+                    key={num}
+                    className="flex flex-col w-[82vw] shrink-0 snap-start sm:w-auto sm:shrink"
+                  >
+                    <div className="relative bg-[#E7E7E5] rounded-lg aspect-[4/3.6] flex items-center justify-center p-6 sm:p-8 overflow-hidden">
                       <span className="absolute top-3.5 left-3.5 w-8 h-8 rounded-full bg-[#111111] text-white text-[12px] font-medium inline-flex items-center justify-center tabular-nums">
                         {num}
                       </span>
@@ -702,7 +739,7 @@ function ReferenceLuxuryApp() {
                         <span className="w-1.5 h-1.5 rounded-full bg-[#7C7C78]" aria-hidden="true" />
                         <span>{kicker}</span>
                       </p>
-                      <h3 className="font-display text-[16px] sm:text-[17px] font-medium leading-snug tracking-[-0.015em] text-[#111111]">
+                      <h3 className="font-display text-[15.5px] sm:text-[17px] font-medium leading-snug tracking-[-0.015em] text-[#111111]">
                         {title}
                       </h3>
                     </div>
@@ -711,39 +748,86 @@ function ReferenceLuxuryApp() {
               </div>
             </section>
 
-            {/* 04. HOW IT WORKS (Step-by-step) — Reference White Cards + Responsive Rail */}
-            <section id="how-it-works" className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pb-20 md:pb-24 scroll-mt-20">
-              <div className="flex items-end justify-between gap-4 mb-10 reveal">
-                <h2 className="font-display text-[1.9rem] sm:text-[2.3rem] lg:text-[2.65rem] font-medium leading-[1.06] tracking-[-0.03em]">
-                  <span className="text-[#111111] block">How it works</span>
-                  <span className="text-[#8E8E8A] block">(Step-by-step)</span>
-                </h2>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    aria-label="Previous step"
-                    onClick={() => setActiveStepIndex((i) => Math.max(0, i - 1))}
-                    disabled={activeStepIndex === 0}
-                    className="w-10 h-10 rounded-full border border-[#111111]/15 bg-white text-[#111111] inline-flex items-center justify-center hover:border-[#111111] disabled:opacity-40 transition-colors cursor-pointer"
-                  >
-                    <ArrowLeft className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Next step"
-                    onClick={() =>
-                      setActiveStepIndex((i) => Math.min(HOW_IT_WORKS_STEPS.length - 1, i + 1))
-                    }
-                    disabled={activeStepIndex === HOW_IT_WORKS_STEPS.length - 1}
-                    className="w-10 h-10 rounded-full bg-[#111111] text-white inline-flex items-center justify-center hover:bg-[#2A2A27] disabled:opacity-40 transition-colors cursor-pointer"
-                  >
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
+            {/* 04. HOW IT WORKS (Step-by-step) — Exact Reference Right-Offset Horizontal Swipe Track + Split Pill Rail */}
+            <section id="how-it-works" className="pb-20 md:pb-28 scroll-mt-20 overflow-x-clip">
+              <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10">
+                <div className="flex items-end justify-between gap-4 mb-10 reveal">
+                  <h2 className="font-display text-[1.95rem] sm:text-[2.35rem] lg:text-[2.65rem] font-medium leading-[1.06] tracking-[-0.03em]">
+                    <span className="text-[#111111] block">How it works</span>
+                    <span className="text-[#8E8E8A] block">(Step-by-step)</span>
+                  </h2>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      aria-label="Previous step"
+                      onClick={() => {
+                        const next = Math.max(0, activeStepIndex - 1);
+                        setActiveStepIndex(next);
+                        const container = stepsTrackRef.current;
+                        const card = container?.children[next] as HTMLElement | undefined;
+                        if (container && card) {
+                          const padLeft =
+                            parseFloat(window.getComputedStyle(container).paddingLeft) || 0;
+                          container.scrollTo({
+                            left: Math.max(0, card.offsetLeft - padLeft),
+                            behavior: 'smooth',
+                          });
+                        }
+                      }}
+                      disabled={activeStepIndex === 0}
+                      className="w-10 h-10 rounded-full border border-[#111111]/15 bg-white text-[#111111] inline-flex items-center justify-center hover:border-[#111111] disabled:opacity-40 transition-colors cursor-pointer"
+                    >
+                      <ArrowLeft className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Next step"
+                      onClick={() => {
+                        const next = Math.min(HOW_IT_WORKS_STEPS.length - 1, activeStepIndex + 1);
+                        setActiveStepIndex(next);
+                        const container = stepsTrackRef.current;
+                        const card = container?.children[next] as HTMLElement | undefined;
+                        if (container && card) {
+                          const padLeft =
+                            parseFloat(window.getComputedStyle(container).paddingLeft) || 0;
+                          container.scrollTo({
+                            left: Math.max(0, card.offsetLeft - padLeft),
+                            behavior: 'smooth',
+                          });
+                        }
+                      }}
+                      disabled={activeStepIndex === HOW_IT_WORKS_STEPS.length - 1}
+                      className="w-10 h-10 rounded-full bg-[#111111] text-white inline-flex items-center justify-center hover:bg-[#2A2A27] disabled:opacity-40 transition-colors cursor-pointer"
+                    >
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               </div>
 
-              <div className="lg:pl-[12%] reveal">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5">
+              {/* Right-offset swipeable strip — clean spacing with scroll-padding-left so cards never overlap */}
+              <div className="max-w-[1440px] mx-auto reveal">
+                <div
+                  ref={stepsTrackRef}
+                  onScroll={() => {
+                    const container = stepsTrackRef.current;
+                    if (!container || container.children.length === 0) return;
+                    const padLeft = parseFloat(window.getComputedStyle(container).paddingLeft) || 0;
+                    const scrollLeft = container.scrollLeft;
+                    let closest = 0;
+                    let minDist = Infinity;
+                    Array.from(container.children).forEach((child, idx) => {
+                      const el = child as HTMLElement;
+                      const dist = Math.abs(el.offsetLeft - padLeft - scrollLeft);
+                      if (dist < minDist) {
+                        minDist = dist;
+                        closest = idx;
+                      }
+                    });
+                    setActiveStepIndex(Math.min(HOW_IT_WORKS_STEPS.length - 1, closest));
+                  }}
+                  className="relative flex flex-nowrap items-stretch gap-4 sm:gap-5 overflow-x-auto snap-x snap-mandatory no-scrollbar pl-4 pr-6 sm:pl-6 sm:pr-10 lg:pl-[22%] lg:pr-12 scroll-pl-4 sm:scroll-pl-6 lg:scroll-pl-[22%] py-1"
+                >
                   {HOW_IT_WORKS_STEPS.map((step, idx) => {
                     const Icon = step.icon;
                     const isActive = idx === activeStepIndex;
@@ -751,22 +835,34 @@ function ReferenceLuxuryApp() {
                       <button
                         key={step.number}
                         type="button"
-                        onClick={() => setActiveStepIndex(idx)}
-                        className={`text-left rounded-xl p-5 sm:p-6 min-h-[215px] sm:min-h-[235px] flex flex-col justify-between transition-all cursor-pointer border ${
+                        onClick={() => {
+                          setActiveStepIndex(idx);
+                          const container = stepsTrackRef.current;
+                          const card = container?.children[idx] as HTMLElement | undefined;
+                          if (container && card) {
+                            const padLeft =
+                              parseFloat(window.getComputedStyle(container).paddingLeft) || 0;
+                            container.scrollTo({
+                              left: Math.max(0, card.offsetLeft - padLeft),
+                              behavior: 'smooth',
+                            });
+                          }
+                        }}
+                        className={`box-border text-left items-start rounded-xl p-6 w-[280px] sm:w-[320px] lg:w-[340px] max-w-[82vw] shrink-0 snap-start min-h-[240px] sm:min-h-[255px] flex flex-col justify-between transition-all cursor-pointer border ${
                           isActive
-                            ? 'bg-white border-[#111111]/20 shadow-sm'
-                            : 'bg-white/75 border-[#111111]/8 hover:bg-white'
+                            ? 'bg-white border-[#111111]/16 shadow-sm'
+                            : 'bg-white/85 border-[#111111]/8 hover:bg-white'
                         }`}
                       >
-                        <div>
-                          <h3 className="font-display text-[15.5px] sm:text-[16.5px] font-semibold tracking-[-0.015em] text-[#111111] mb-2">
+                        <div className="w-full">
+                          <h3 className="font-display text-[16.5px] sm:text-[17.5px] font-semibold tracking-[-0.015em] text-[#111111] mb-2">
                             {step.title}
                           </h3>
                           <p className="text-[13px] sm:text-[13.5px] text-[#7C7C78] leading-[1.48]">
                             {step.description}
                           </p>
                         </div>
-                        <div className="mt-6 w-9 h-9 rounded-lg border border-[#111111]/12 bg-[#F9F9F8] inline-flex items-center justify-center text-[#111111]">
+                        <div className="mt-8 w-10 h-10 rounded-lg border border-[#111111]/12 bg-[#F9F9F8] inline-flex items-center justify-center text-[#111111] shrink-0">
                           <Icon className="w-4 h-4 stroke-[1.6]" />
                         </div>
                       </button>
@@ -774,50 +870,82 @@ function ReferenceLuxuryApp() {
                   })}
                 </div>
 
-                {/* Interactive Step Rail */}
-                <div className="mt-8 relative overflow-x-auto pb-1">
-                  <div className="h-px bg-[#111111]/12 w-full min-w-[260px]" />
-                  <div className="flex items-center justify-between gap-4 -mt-4 min-w-[260px]">
-                    <div className="flex items-center gap-2">
-                      {HOW_IT_WORKS_STEPS.slice(0, activeStepIndex + 1).map((step, idx) => (
-                        <button
-                          key={step.number}
-                          type="button"
-                          onClick={() => setActiveStepIndex(idx)}
-                          className={`px-3.5 py-1.5 rounded-full text-[12px] font-medium tabular-nums transition-colors cursor-pointer ${
-                            idx === activeStepIndex
-                              ? 'bg-[#111111] text-white'
-                              : 'bg-white border border-[#111111]/12 text-[#7C7C78] hover:text-[#111111]'
-                          }`}
-                        >
-                          {step.number}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {HOW_IT_WORKS_STEPS.slice(activeStepIndex + 1).map((step, relIdx) => {
-                        const idx = activeStepIndex + 1 + relIdx;
-                        return (
+                {/* Split Hairline Step Rail — Centered Rule Behind Pills, Zero Negative Margins */}
+                <div className="px-4 sm:px-6 lg:pl-[22%] lg:pr-10 mt-8">
+                  <div className="overflow-x-auto no-scrollbar py-2">
+                    <div className="relative flex items-center justify-between gap-4 min-w-[260px]">
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-px bg-[#111111]/12 pointer-events-none"
+                      />
+                      <div className="relative z-10 flex items-center gap-2 bg-[#F5F5F3] pr-2">
+                        {HOW_IT_WORKS_STEPS.slice(0, activeStepIndex + 1).map((step, idx) => (
                           <button
                             key={step.number}
                             type="button"
-                            onClick={() => setActiveStepIndex(idx)}
-                            className="px-3.5 py-1.5 rounded-full text-[12px] font-medium tabular-nums bg-white border border-[#111111]/12 text-[#7C7C78] hover:text-[#111111] transition-colors cursor-pointer"
+                            onClick={() => {
+                              setActiveStepIndex(idx);
+                              const container = stepsTrackRef.current;
+                              const card = container?.children[idx] as HTMLElement | undefined;
+                              if (container && card) {
+                                const padLeft =
+                                  parseFloat(window.getComputedStyle(container).paddingLeft) || 0;
+                                container.scrollTo({
+                                  left: Math.max(0, card.offsetLeft - padLeft),
+                                  behavior: 'smooth',
+                                });
+                              }
+                            }}
+                            className={`px-3.5 py-1.5 rounded-full text-[12px] font-medium tabular-nums transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                              idx === activeStepIndex
+                                ? 'bg-[#111111] text-white'
+                                : 'bg-white border border-[#111111]/12 text-[#7C7C78] hover:text-[#111111]'
+                            }`}
                           >
                             {step.number}
                           </button>
-                        );
-                      })}
+                        ))}
+                      </div>
+                      {activeStepIndex < HOW_IT_WORKS_STEPS.length - 1 && (
+                        <div className="relative z-10 flex items-center gap-2 bg-[#F5F5F3] pl-2">
+                          {HOW_IT_WORKS_STEPS.slice(activeStepIndex + 1).map((step, relIdx) => {
+                            const idx = activeStepIndex + 1 + relIdx;
+                            return (
+                              <button
+                                key={step.number}
+                                type="button"
+                                onClick={() => {
+                                  setActiveStepIndex(idx);
+                                  const container = stepsTrackRef.current;
+                                  const card = container?.children[idx] as HTMLElement | undefined;
+                                  if (container && card) {
+                                    const padLeft =
+                                      parseFloat(window.getComputedStyle(container).paddingLeft) ||
+                                      0;
+                                    container.scrollTo({
+                                      left: Math.max(0, card.offsetLeft - padLeft),
+                                      behavior: 'smooth',
+                                    });
+                                  }
+                                }}
+                                className="px-3.5 py-1.5 rounded-full text-[12px] font-medium tabular-nums bg-white border border-[#111111]/12 text-[#7C7C78] hover:text-[#111111] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                              >
+                                {step.number}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
               </div>
             </section>
 
-            {/* 05. FLEET & SIGNATURE SERVICES — Reference Photographic Overlay Cards */}
-            <section id="services" className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pb-20 md:pb-24 scroll-mt-20">
+            {/* 05. SIGNATURE SERVICES & LUXURY FLEET — Exact Reference Photographic Overlay Cards (Swipeable Right-to-Left) */}
+            <section id="services" className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pb-20 md:pb-28 scroll-mt-20">
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-8 reveal">
-                <h2 className="font-display text-[1.9rem] sm:text-[2.3rem] lg:text-[2.65rem] font-medium leading-[1.06] tracking-[-0.03em]">
+                <h2 className="font-display text-[1.95rem] sm:text-[2.35rem] lg:text-[2.65rem] font-medium leading-[1.06] tracking-[-0.03em]">
                   <span className="text-[#111111] block">Signature Services</span>
                   <span className="text-[#8E8E8A] block">&amp; Luxury Fleet</span>
                 </h2>
@@ -829,6 +957,7 @@ function ReferenceLuxuryApp() {
                       onClick={() => {
                         setCollectionTab('services');
                         setShowcaseOffset(0);
+                        showcaseTrackRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
                       }}
                       className={`px-4 py-1.5 rounded-full text-[12px] sm:text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
                         collectionTab === 'services'
@@ -843,6 +972,7 @@ function ReferenceLuxuryApp() {
                       onClick={() => {
                         setCollectionTab('fleet');
                         setShowcaseOffset(0);
+                        showcaseTrackRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
                       }}
                       className={`px-4 py-1.5 rounded-full text-[12px] sm:text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
                         collectionTab === 'fleet'
@@ -859,7 +989,11 @@ function ReferenceLuxuryApp() {
                       type="button"
                       aria-label="Previous cards"
                       disabled={clampedOffset === 0}
-                      onClick={() => setShowcaseOffset((o) => Math.max(0, o - 1))}
+                      onClick={() => {
+                        const next = Math.max(0, clampedOffset - 1);
+                        setShowcaseOffset(next);
+                        scrollTrackToIndex(showcaseTrackRef, next);
+                      }}
                       className="w-10 h-10 rounded-full border border-[#111111]/15 bg-white text-[#111111] inline-flex items-center justify-center hover:border-[#111111] disabled:opacity-40 transition-colors cursor-pointer"
                     >
                       <ArrowLeft className="w-4 h-4" />
@@ -868,7 +1002,11 @@ function ReferenceLuxuryApp() {
                       type="button"
                       aria-label="Next cards"
                       disabled={clampedOffset >= maxOffset}
-                      onClick={() => setShowcaseOffset((o) => Math.min(maxOffset, o + 1))}
+                      onClick={() => {
+                        const next = Math.min(maxOffset, clampedOffset + 1);
+                        setShowcaseOffset(next);
+                        scrollTrackToIndex(showcaseTrackRef, next);
+                      }}
                       className="w-10 h-10 rounded-full bg-[#111111] text-white inline-flex items-center justify-center hover:bg-[#2A2A27] disabled:opacity-40 transition-colors cursor-pointer"
                     >
                       <ArrowRight className="w-4 h-4" />
@@ -877,8 +1015,12 @@ function ReferenceLuxuryApp() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 lg:gap-6 reveal">
-                {visibleShowcaseCards.map((card) => (
+              <div
+                ref={showcaseTrackRef}
+                onScroll={() => handleTrackScroll(showcaseTrackRef, setShowcaseOffset, maxOffset)}
+                className="flex gap-4 sm:gap-5 lg:gap-6 overflow-x-auto snap-x snap-mandatory no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-2 reveal"
+              >
+                {activeShowcaseList.map((card, idx) => (
                   <button
                     key={`${collectionTab}-${card.index}`}
                     type="button"
@@ -894,7 +1036,7 @@ function ReferenceLuxuryApp() {
                         });
                       }
                     }}
-                    className="group relative rounded-xl overflow-hidden aspect-[4/4.2] sm:aspect-[4/4.15] text-left bg-[#1A1A1A] cursor-pointer"
+                    className="group relative rounded-xl overflow-hidden aspect-[4/4.2] text-left bg-[#1A1A1A] cursor-pointer w-[82vw] sm:w-[calc((100%-1.25rem)/2)] lg:w-[calc((100%-3rem)/3)] shrink-0 snap-start"
                   >
                     <LuxuryImage
                       src={card.image}
@@ -906,7 +1048,7 @@ function ReferenceLuxuryApp() {
 
                     <div className="absolute top-4 left-4 right-4 flex items-start justify-between gap-3 text-white">
                       <div className="flex items-start gap-3">
-                        <span className="font-display text-[2.4rem] sm:text-[2.75rem] font-medium tracking-[-0.04em] text-white/80 tabular-nums leading-none">
+                        <span className="font-display text-[2.45rem] sm:text-[2.75rem] font-medium tracking-[-0.04em] text-white/80 tabular-nums leading-none">
                           {card.index}
                         </span>
                         <div className="pt-0.5">
@@ -919,10 +1061,16 @@ function ReferenceLuxuryApp() {
                         </div>
                       </div>
                       <div className="flex items-center gap-1 pt-2 shrink-0" aria-hidden="true">
-                        <span className="w-1.5 h-1 rounded-full bg-white" />
-                        <span className="w-1 h-1 rounded-full bg-white/45" />
-                        <span className="w-1 h-1 rounded-full bg-white/45" />
-                        <span className="w-1 h-1 rounded-full bg-white/45" />
+                        {[0, 1, 2, 3].map((dotIdx) => (
+                          <span
+                            key={dotIdx}
+                            className={
+                              dotIdx === idx % 4
+                                ? 'w-2 h-1 rounded-full bg-white'
+                                : 'w-1 h-1 rounded-full bg-white/45'
+                            }
+                          />
+                        ))}
                       </div>
                     </div>
 
@@ -939,49 +1087,10 @@ function ReferenceLuxuryApp() {
               </div>
             </section>
 
-            {/* 06. OUR SERVICE STANDARDS — Reference-Proportioned 4-Card Grid */}
-            <section id="standards" className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pb-20 md:pb-24 scroll-mt-20">
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-5 mb-8 reveal">
-                <h2 className="font-display text-[1.9rem] sm:text-[2.3rem] lg:text-[2.65rem] font-medium leading-[1.06] tracking-[-0.03em]">
-                  <span className="text-[#111111] block">Service</span>
-                  <span className="text-[#8E8E8A] block">Standards</span>
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => navigateToPage('about')}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#111111]/15 bg-white text-[12.5px] font-medium text-[#111111] hover:border-[#111111] transition-colors cursor-pointer whitespace-nowrap w-fit"
-                >
-                  <span>About Our Service</span>
-                  <ArrowUpRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5 reveal">
-                {SERVICE_STANDARDS.map((item, idx) => (
-                  <article
-                    key={item.title}
-                    className="bg-white border border-[#111111]/8 rounded-xl p-6 flex flex-col justify-between min-h-[195px] sm:min-h-[215px]"
-                  >
-                    <span className="font-display text-[1.75rem] font-medium tracking-[-0.04em] text-[#111111]/20 tabular-nums leading-none mb-4">
-                      0{idx + 1}
-                    </span>
-                    <div>
-                      <h3 className="font-display text-[15.5px] sm:text-[16.5px] font-semibold tracking-[-0.015em] text-[#111111] mb-1.5">
-                        {item.title}
-                      </h3>
-                      <p className="text-[13px] sm:text-[13.5px] text-[#7C7C78] leading-[1.5]">
-                        {item.detail}
-                      </p>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            </section>
-
-            {/* 07. CLIENT TESTIMONIALS — Reference-Proportioned 3-Card Carousel */}
-            <section id="testimonials" className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pb-20 md:pb-24 scroll-mt-20">
+            {/* 06. TRUSTED BY OUR CLIENTS (Testimonials) — Swipeable Right-to-Left Cards */}
+            <section id="testimonials" className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pb-20 md:pb-28 scroll-mt-20">
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-8 reveal">
-                <h2 className="font-display text-[1.9rem] sm:text-[2.3rem] lg:text-[2.65rem] font-medium leading-[1.06] tracking-[-0.03em]">
+                <h2 className="font-display text-[1.95rem] sm:text-[2.35rem] lg:text-[2.65rem] font-medium leading-[1.06] tracking-[-0.03em]">
                   <span className="text-[#111111] block">Trusted by</span>
                   <span className="text-[#8E8E8A] block">Our Clients</span>
                 </h2>
@@ -1000,7 +1109,11 @@ function ReferenceLuxuryApp() {
                       type="button"
                       aria-label="Previous testimonials"
                       disabled={clampedTestimonialOffset === 0}
-                      onClick={() => setTestimonialOffset((o) => Math.max(0, o - 1))}
+                      onClick={() => {
+                        const next = Math.max(0, clampedTestimonialOffset - 1);
+                        setTestimonialOffset(next);
+                        scrollTrackToIndex(testimonialsTrackRef, next);
+                      }}
                       className="w-10 h-10 rounded-full border border-[#111111]/15 bg-white text-[#111111] inline-flex items-center justify-center hover:border-[#111111] disabled:opacity-40 transition-colors cursor-pointer"
                     >
                       <ArrowLeft className="w-4 h-4" />
@@ -1009,7 +1122,11 @@ function ReferenceLuxuryApp() {
                       type="button"
                       aria-label="Next testimonials"
                       disabled={clampedTestimonialOffset >= maxTestimonialOffset}
-                      onClick={() => setTestimonialOffset((o) => Math.min(maxTestimonialOffset, o + 1))}
+                      onClick={() => {
+                        const next = Math.min(maxTestimonialOffset, clampedTestimonialOffset + 1);
+                        setTestimonialOffset(next);
+                        scrollTrackToIndex(testimonialsTrackRef, next);
+                      }}
                       className="w-10 h-10 rounded-full bg-[#111111] text-white inline-flex items-center justify-center hover:bg-[#2A2A27] disabled:opacity-40 transition-colors cursor-pointer"
                     >
                       <ArrowRight className="w-4 h-4" />
@@ -1018,15 +1135,21 @@ function ReferenceLuxuryApp() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 lg:gap-6 reveal">
-                {visibleTestimonials.map((item) => (
+              <div
+                ref={testimonialsTrackRef}
+                onScroll={() =>
+                  handleTrackScroll(testimonialsTrackRef, setTestimonialOffset, maxTestimonialOffset)
+                }
+                className="flex gap-4 sm:gap-5 lg:gap-6 overflow-x-auto snap-x snap-mandatory no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-2 reveal"
+              >
+                {TESTIMONIALS.map((item) => (
                   <article
                     key={item.index}
-                    className="bg-white border border-[#111111]/8 rounded-xl p-6 sm:p-7 flex flex-col justify-between min-h-[235px] sm:min-h-[250px]"
+                    className="bg-white border border-[#111111]/8 rounded-xl p-6 sm:p-7 flex flex-col justify-between min-h-[245px] sm:min-h-[260px] w-[82vw] sm:w-[calc((100%-1.25rem)/2)] lg:w-[calc((100%-3rem)/3)] shrink-0 snap-start"
                   >
                     <div>
                       <div className="flex items-center justify-between gap-3 mb-5">
-                        <span className="font-display text-[1.85rem] font-medium tracking-[-0.04em] text-[#111111]/25 tabular-nums leading-none">
+                        <span className="font-display text-[1.9rem] font-medium tracking-[-0.04em] text-[#111111]/25 tabular-nums leading-none">
                           {item.index}
                         </span>
                         <span className="text-[11.5px] font-medium text-[#7C7C78]">
@@ -1048,8 +1171,8 @@ function ReferenceLuxuryApp() {
               </div>
             </section>
 
-            {/* 08. SUBMIT A RIDE REQUEST BANNER — Links to Dedicated Get a Quote Page */}
-            <section id="booking" className="relative overflow-hidden py-16 sm:py-20 lg:py-24 px-4 sm:px-6 text-white">
+            {/* 07. SUBMIT A RIDE REQUEST BANNER — Exact Reference Centered Outlined Pill Stack */}
+            <section id="booking" className="relative overflow-hidden py-20 sm:py-24 lg:py-28 px-4 sm:px-6 text-white">
               <LuxuryImage
                 src={GENERATED_IMAGES.cabin}
                 alt="Luxury passenger cabin interior looking out over the twilight coastline"
@@ -1059,24 +1182,24 @@ function ReferenceLuxuryApp() {
               <div className="absolute inset-0 bg-[#0D0F0E]/68 backdrop-blur-[1px]" />
 
               <div className="relative z-10 max-w-2xl mx-auto text-center reveal">
-                <h2 className="font-display text-[1.95rem] sm:text-[2.5rem] lg:text-[2.85rem] font-medium tracking-[-0.03em] leading-[1.08] mb-8">
+                <h2 className="font-display text-[2rem] sm:text-[2.6rem] lg:text-[3rem] font-medium tracking-[-0.03em] leading-[1.08] mb-9">
                   Submit a Ride Request
                 </h2>
 
-                <div className="max-w-[400px] mx-auto space-y-2.5 text-left">
+                <div className="max-w-[440px] mx-auto space-y-3 text-left">
                   <input
                     type="text"
                     value={quickPickup}
                     onChange={(e) => setQuickPickup(e.target.value)}
                     aria-label="Quick pickup location"
                     placeholder="Pickup location (e.g. Rancho Palos Verdes)"
-                    className="w-full h-[44px] px-4 rounded-full bg-white/10 border border-white/45 text-[13px] text-white placeholder:text-white/75 backdrop-blur-sm focus:outline-none focus:border-white"
+                    className="w-full h-[46px] px-5 rounded-full bg-white/8 border border-white/55 text-[13px] text-white placeholder:text-white/80 backdrop-blur-sm focus:outline-none focus:border-white"
                   />
                   <select
                     value={quickService}
                     onChange={(e) => setQuickService(e.target.value as ServiceTypeId)}
                     aria-label="Quick service type"
-                    className="w-full h-[44px] px-4 rounded-full bg-white/10 border border-white/45 text-[13px] text-white backdrop-blur-sm focus:outline-none focus:border-white"
+                    className="w-full h-[46px] px-5 rounded-full bg-white/8 border border-white/55 text-[13px] text-white backdrop-blur-sm focus:outline-none focus:border-white"
                   >
                     {SERVICES.map((service) => (
                       <option key={service.id} value={service.id} className="text-[#111111] bg-white">
@@ -1084,8 +1207,8 @@ function ReferenceLuxuryApp() {
                       </option>
                     ))}
                   </select>
-                  <div className="w-full h-[44px] px-4 rounded-full bg-white/10 border border-white/45 text-[13px] text-white/90 backdrop-blur-sm flex items-center justify-between tabular-nums">
-                    <span>Indicative range</span>
+                  <div className="w-full h-[46px] px-5 rounded-full bg-white/8 border border-white/55 text-[13px] text-white/92 backdrop-blur-sm flex items-center justify-between tabular-nums">
+                    <span>Get estimated price instantly</span>
                     <span className="font-semibold text-white">
                       {formatPriceRange(quickEstimate.minPrice, quickEstimate.maxPrice)}
                     </span>
@@ -1097,7 +1220,7 @@ function ReferenceLuxuryApp() {
                       onClick={handleQuickBannerContinue}
                       className="inline-flex items-center gap-3 pl-5 pr-1.5 py-1.5 rounded-full bg-white text-[#111111] text-[13px] font-medium hover:bg-[#F5F5F3] transition-colors cursor-pointer whitespace-nowrap"
                     >
-                      <span>Complete Booking Details</span>
+                      <span>Submit Request</span>
                       <span className="w-8 h-8 rounded-full bg-[#111111] text-white inline-flex items-center justify-center">
                         <ArrowUpRight className="w-3.5 h-3.5" />
                       </span>
@@ -1107,34 +1230,64 @@ function ReferenceLuxuryApp() {
               </div>
             </section>
 
-            {/* 09. CLOSING MANIFESTO BAND — Symmetry with Top Emblem */}
-            <section className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-20 md:py-24">
-              <BrandKnotMark className="w-9 h-9 sm:w-10 sm:h-10 text-[#111111] mb-12 md:mb-14" />
+            {/* 08. GOT ANY QUESTIONS? WE'VE GOT ANSWERS — Exact Reference 2-Column Accordion */}
+            <section id="faq" className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pt-20 pb-20 md:pt-28 md:pb-24 scroll-mt-20">
+              <h2 className="font-display text-[1.95rem] sm:text-[2.35rem] lg:text-[2.65rem] font-medium leading-[1.06] tracking-[-0.03em] mb-10 reveal">
+                <span className="text-[#111111] block">Got any questions?</span>
+                <span className="text-[#8E8E8A] block">We’ve got answers</span>
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 items-start reveal">
+                {[leftFaqs, rightFaqs].map((col, colIdx) => (
+                  <div key={colIdx} className="space-y-3.5">
+                    {col.map(({ item, origIndex }) => {
+                      const isOpen = openFaqIndex === origIndex;
+                      return (
+                        <div
+                          key={item.question}
+                          className="bg-white border border-[#111111]/6 rounded-lg overflow-hidden"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setOpenFaqIndex(isOpen ? -1 : origIndex)}
+                            aria-expanded={isOpen}
+                            className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left cursor-pointer"
+                          >
+                            <span className="font-display text-[14px] sm:text-[15px] font-medium text-[#111111]">
+                              {item.question}
+                            </span>
+                            <span className="text-[#111111] shrink-0">
+                              {isOpen ? (
+                                <Minus className="w-4 h-4 stroke-[1.75]" />
+                              ) : (
+                                <Plus className="w-4 h-4 stroke-[1.75]" />
+                              )}
+                            </span>
+                          </button>
+                          {isOpen && (
+                            <div className="px-5 pb-5 pt-2.5 border-t border-[#111111]/6">
+                              <p className="text-[13px] sm:text-[13.5px] text-[#7C7C78] leading-[1.58]">
+                                {item.answer}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* 09. CLOSING MANIFESTO BAND — Exact Reference Symmetry with Top Emblem */}
+            <section className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pt-4 pb-24 md:pb-32">
+              <BrandKnotMark className="w-9 h-9 sm:w-10 sm:h-10 text-[#111111] mb-12 md:mb-16" />
               <div className="max-w-[820px] mx-auto text-center reveal">
-                <h2 className="font-display text-[1.4rem] sm:text-[1.85rem] lg:text-[2.2rem] font-medium leading-[1.28] tracking-[-0.025em] text-[#7C7C78] mb-8">
+                <h2 className="font-display text-[1.4rem] sm:text-[1.85rem] lg:text-[2.2rem] font-medium leading-[1.28] tracking-[-0.025em] text-[#7C7C78]">
                   Questions or special travel needs?
                   <br className="hidden sm:block" /> We’re here to help — for private guests and
                   executive teams alike.
                   <br className="hidden sm:block" /> Let your next ride be simple, calm, and on time.
                 </h2>
-                <div className="flex flex-wrap items-center justify-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => navigateToPage('quote')}
-                    className="inline-flex items-center gap-3 pl-5 pr-1.5 py-1.5 rounded-full bg-[#111111] text-white text-[13px] font-medium hover:bg-[#2A2A27] transition-colors cursor-pointer"
-                  >
-                    <span>Get a Quote</span>
-                    <span className="w-8 h-8 rounded-full bg-white text-[#111111] inline-flex items-center justify-center">
-                      <ArrowUpRight className="w-3.5 h-3.5" />
-                    </span>
-                  </button>
-                  <a
-                    href={BUSINESS_INFO.phoneHref}
-                    className="px-5 py-2.5 rounded-full border border-[#111111]/18 bg-white text-[13px] font-medium text-[#111111] hover:border-[#111111] transition-colors tabular-nums"
-                  >
-                    Call {BUSINESS_INFO.phoneDisplay}
-                  </a>
-                </div>
               </div>
             </section>
           </>
