@@ -15,12 +15,14 @@ import {
   FLEET,
   GENERATED_IMAGES,
   SERVICES,
+  SERVICE_AREAS,
   ServiceTypeId,
   VehicleClassId,
 } from '../lib/constants';
 import {
   PricingConfig,
   calculateQuoteEstimate,
+  estimateRoadDistanceMiles,
   formatPriceRange,
 } from '../lib/pricing';
 import {
@@ -75,6 +77,50 @@ function getTomorrowIso(): string {
   return d.toISOString().slice(0, 10);
 }
 
+const AIRPORT_COORDS: Record<'airport_lax' | 'airport_lgb' | 'airport_sna', { lat: number; lng: number }> = {
+  airport_lax: { lat: 33.9416, lng: -118.4085 },
+  airport_lgb: { lat: 33.8177, lng: -118.1516 },
+  airport_sna: { lat: 33.6762, lng: -117.8675 },
+};
+
+function isDefaultAirportAddress(addr: string): boolean {
+  const clean = addr.trim();
+  return (
+    clean === 'Los Angeles International Airport (LAX), Los Angeles, CA' ||
+    clean === 'Long Beach Airport (LGB), Long Beach, CA' ||
+    clean === 'John Wayne Airport (SNA), Santa Ana, CA'
+  );
+}
+
+function detectAirportDestination(
+  addr: string
+): { serviceId: 'airport_lax' | 'airport_lgb' | 'airport_sna'; label: string } | null {
+  const lower = addr.toLowerCase();
+  if (lower.includes('long beach airport') || /\blgb\b/.test(lower)) {
+    return { serviceId: 'airport_lgb', label: 'Long Beach Airport (LGB)' };
+  }
+  if (lower.includes('los angeles international') || /\blax\b/.test(lower)) {
+    return { serviceId: 'airport_lax', label: 'LAX Airport' };
+  }
+  if (lower.includes('john wayne') || /\bsna\b/.test(lower)) {
+    return { serviceId: 'airport_sna', label: 'John Wayne Airport (SNA)' };
+  }
+  return null;
+}
+
+function resolveKnownAreaCoords(addr: string): { lat: number; lng: number } | null {
+  const lower = addr.toLowerCase().trim();
+  if (lower.length < 3) return null;
+  const airport = detectAirportDestination(addr);
+  if (airport) return AIRPORT_COORDS[airport.serviceId];
+  const match = SERVICE_AREAS.find(
+    (area) =>
+      lower.includes(area.name.toLowerCase()) ||
+      lower.includes(area.typicalAddress.toLowerCase())
+  );
+  return match ? match.coordinates : null;
+}
+
 export function QuoteBookingSection({
   hasMapsKey,
   pricing,
@@ -119,7 +165,34 @@ export function QuoteBookingSection({
 
   useEffect(() => {
     if (!prefill) return;
-    if (prefill.serviceType) setServiceType(prefill.serviceType);
+    setRouteMetrics(null);
+    const detectedFromDest =
+      prefill.destinationAddress !== undefined
+        ? detectAirportDestination(prefill.destinationAddress)
+        : null;
+
+    if (prefill.serviceType) {
+      setServiceType(prefill.serviceType);
+      const meta = SERVICES.find((s) => s.id === prefill.serviceType);
+      if (prefill.destinationAddress === undefined) {
+        if (meta?.defaultDestination) {
+          setDestinationAddress(meta.defaultDestination);
+          if (
+            prefill.serviceType === 'airport_lax' ||
+            prefill.serviceType === 'airport_lgb' ||
+            prefill.serviceType === 'airport_sna'
+          ) {
+            setDestinationCoords(AIRPORT_COORDS[prefill.serviceType]);
+          }
+        } else if (isDefaultAirportAddress(destinationAddress)) {
+          setDestinationAddress('');
+          setDestinationCoords(null);
+        }
+      }
+    } else if (detectedFromDest) {
+      setServiceType(detectedFromDest.serviceId);
+    }
+
     if (prefill.vehicleClass) setVehicleClass(prefill.vehicleClass);
     if (prefill.pickupAddress !== undefined) {
       setPickupAddress(prefill.pickupAddress);
@@ -143,16 +216,20 @@ export function QuoteBookingSection({
 
   const handleServiceChange = (nextService: ServiceTypeId) => {
     setServiceType(nextService);
+    setRouteMetrics(null);
     const meta = SERVICES.find((s) => s.id === nextService);
     if (meta?.defaultDestination) {
       setDestinationAddress(meta.defaultDestination);
-      if (nextService === 'airport_lax') {
-        setDestinationCoords({ lat: 33.9416, lng: -118.4085 });
-      } else if (nextService === 'airport_lgb') {
-        setDestinationCoords({ lat: 33.8177, lng: -118.1516 });
-      } else if (nextService === 'airport_sna') {
-        setDestinationCoords({ lat: 33.6762, lng: -117.8675 });
+      if (
+        nextService === 'airport_lax' ||
+        nextService === 'airport_lgb' ||
+        nextService === 'airport_sna'
+      ) {
+        setDestinationCoords(AIRPORT_COORDS[nextService]);
       }
+    } else if (isDefaultAirportAddress(destinationAddress)) {
+      setDestinationAddress('');
+      setDestinationCoords(null);
     }
   };
 
@@ -166,12 +243,14 @@ export function QuoteBookingSection({
   const handlePickupSelect = (place: SelectedPlaceValue) => {
     setPickupAddress(place.address);
     setPickupCoords(place.location);
+    setRouteMetrics(null);
     setGeoNotice(null);
   };
 
   const handleDestinationSelect = (place: SelectedPlaceValue) => {
     setDestinationAddress(place.address);
     setDestinationCoords(place.location);
+    setRouteMetrics(null);
   };
 
   const handleUseCurrentLocation = () => {
@@ -186,6 +265,7 @@ export function QuoteBookingSection({
         const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         setPickupCoords(coords);
         setPickupAddress(`Current location (${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)})`);
+        setRouteMetrics(null);
         setLocating(false);
         setGeoNotice('Current GPS coordinates applied to your pickup pin and route.');
       },
@@ -197,24 +277,48 @@ export function QuoteBookingSection({
     );
   };
 
-  const estimate = useMemo(
-    () =>
-      calculateQuoteEstimate(
-        {
-          serviceType,
-          vehicleClass,
-          distanceMiles: routeMetrics?.distanceMiles ?? null,
-          waitMinutes,
-          passengers,
-        },
-        pricing
-      ),
-    [serviceType, vehicleClass, routeMetrics, waitMinutes, passengers, pricing]
+  const fallbackDistanceMiles = useMemo(
+    () => estimateRoadDistanceMiles(pickupCoords, destinationCoords),
+    [pickupCoords, destinationCoords]
   );
+
+  const estimate = useMemo(() => {
+    const activeDistance = routeMetrics?.distanceMiles ?? fallbackDistanceMiles;
+    const isEstimated = routeMetrics === null && fallbackDistanceMiles !== null;
+    return calculateQuoteEstimate(
+      {
+        serviceType,
+        vehicleClass,
+        distanceMiles: activeDistance,
+        waitMinutes,
+        passengers,
+        luggageCount,
+        isEstimatedDistance: isEstimated,
+      },
+      pricing
+    );
+  }, [
+    serviceType,
+    vehicleClass,
+    routeMetrics,
+    fallbackDistanceMiles,
+    waitMinutes,
+    passengers,
+    luggageCount,
+    pricing,
+  ]);
 
   const isDateBlocked = blockedDates.has(pickupDate);
   const isAirportService =
     serviceType === 'airport_lax' || serviceType === 'airport_lgb' || serviceType === 'airport_sna';
+
+  const detectedAirport = detectAirportDestination(destinationAddress);
+  const airportMismatch = serviceType === 'hourly' && detectedAirport ? detectedAirport : null;
+
+  const missingContactFields: string[] = [];
+  if (!customerName.trim()) missingContactFields.push('Full name');
+  if (!customerEmail.trim()) missingContactFields.push('Email');
+  if (!customerPhone.trim()) missingContactFields.push('Phone');
 
   const routeOrigin = pickupCoords ?? (pickupAddress.trim().length >= 3 ? pickupAddress.trim() : null);
   const routeDestination =
@@ -245,8 +349,21 @@ export function QuoteBookingSection({
 
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
-      const detailsEl = document.getElementById('booking-details-panel');
-      if (detailsEl) detailsEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const firstKey = Object.keys(validationErrors)[0];
+      const fieldIdMap: Record<string, string> = {
+        pickupAddress: hasMapsKey ? 'pickupAddress' : 'pickupPlain',
+        destinationAddress: hasMapsKey ? 'destinationAddress' : 'destPlain',
+        customerName: 'customerName',
+        customerEmail: 'customerEmail',
+        customerPhone: 'customerPhone',
+      };
+      const targetEl = document.getElementById(fieldIdMap[firstKey] ?? 'booking-details-panel');
+      if (targetEl) {
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if ('focus' in targetEl && typeof (targetEl as HTMLElement).focus === 'function') {
+          window.setTimeout(() => (targetEl as HTMLElement).focus(), 200);
+        }
+      }
       return;
     }
 
@@ -535,6 +652,7 @@ export function QuoteBookingSection({
                     onChangeText={(txt) => {
                       setPickupAddress(txt);
                       setPickupCoords(null);
+                      setRouteMetrics(null);
                     }}
                     onSelectPlace={handlePickupSelect}
                     rightAction={
@@ -564,6 +682,7 @@ export function QuoteBookingSection({
                     onChangeText={(txt) => {
                       setDestinationAddress(txt);
                       setDestinationCoords(null);
+                      setRouteMetrics(null);
                     }}
                     onSelectPlace={handleDestinationSelect}
                   />
@@ -578,7 +697,12 @@ export function QuoteBookingSection({
                       id="pickupPlain"
                       type="text"
                       value={pickupAddress}
-                      onChange={(e) => setPickupAddress(e.target.value)}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        setPickupAddress(next);
+                        setPickupCoords(resolveKnownAreaCoords(next));
+                        setRouteMetrics(null);
+                      }}
                       className="w-full min-h-[46px] px-3.5 py-2.5 rounded-lg border border-[#111111]/15 bg-[#F9F9F8] text-sm"
                     />
                     {errors.pickupAddress && (
@@ -593,13 +717,37 @@ export function QuoteBookingSection({
                       id="destPlain"
                       type="text"
                       value={destinationAddress}
-                      onChange={(e) => setDestinationAddress(e.target.value)}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        setDestinationAddress(next);
+                        setDestinationCoords(resolveKnownAreaCoords(next));
+                        setRouteMetrics(null);
+                      }}
                       className="w-full min-h-[46px] px-3.5 py-2.5 rounded-lg border border-[#111111]/15 bg-[#F9F9F8] text-sm"
                     />
                     {errors.destinationAddress && (
                       <p className="mt-1 text-xs text-red-700 font-medium">{errors.destinationAddress}</p>
                     )}
                   </div>
+                </div>
+              )}
+
+              {airportMismatch && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg bg-[#F5F5F3] border border-[#111111]/15 px-4 py-3 text-xs text-[#111111]">
+                  <div className="flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#111111]" />
+                    <span>
+                      <strong>Hourly Private Chauffeur</strong> (2-hr minimum) is selected for{' '}
+                      <strong>{airportMismatch.label}</strong>. Switch for one-way airport transfer pricing?
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleServiceChange(airportMismatch.serviceId)}
+                    className="px-3.5 py-1.5 rounded-full bg-[#111111] text-white text-xs font-medium hover:bg-[#2A2A27] transition-colors whitespace-nowrap shrink-0 cursor-pointer w-fit"
+                  >
+                    Switch to {airportMismatch.serviceId.replace('airport_', '').toUpperCase()} Transfer
+                  </button>
                 </div>
               )}
 
@@ -660,7 +808,11 @@ export function QuoteBookingSection({
                   <select
                     id="luggageCount"
                     value={luggageCount}
-                    onChange={(e) => setLuggageCount(Number(e.target.value))}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      setLuggageCount(val);
+                      if (val > 4) setVehicleClass('luxury_suv');
+                    }}
                     className="w-full min-h-[46px] px-3 py-2.5 rounded-lg border border-[#111111]/15 bg-[#F9F9F8] text-sm tabular-nums focus:border-[#111111] focus:outline-none"
                   >
                     {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
@@ -738,13 +890,18 @@ export function QuoteBookingSection({
               <div className="pt-5 mt-2 border-t border-[#111111]/8 grid sm:grid-cols-2 gap-4">
                 <div className="sm:col-span-2">
                   <label htmlFor="customerName" className="block text-sm font-medium mb-1.5">
-                    Full name
+                    Full name <span className="text-red-600" aria-hidden="true">*</span>
                   </label>
                   <input
                     id="customerName"
                     type="text"
+                    required
+                    autoComplete="name"
                     value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
+                    onChange={(e) => {
+                      setCustomerName(e.target.value);
+                      if (errors.customerName) setErrors((prev) => ({ ...prev, customerName: '' }));
+                    }}
                     maxLength={120}
                     placeholder="Your full name"
                     className="w-full min-h-[46px] px-3.5 py-2.5 rounded-lg border border-[#111111]/15 bg-[#F9F9F8] text-sm focus:border-[#111111] focus:outline-none"
@@ -756,13 +913,18 @@ export function QuoteBookingSection({
 
                 <div>
                   <label htmlFor="customerEmail" className="block text-sm font-medium mb-1.5">
-                    Email address
+                    Email address <span className="text-red-600" aria-hidden="true">*</span>
                   </label>
                   <input
                     id="customerEmail"
                     type="email"
+                    required
+                    autoComplete="email"
                     value={customerEmail}
-                    onChange={(e) => setCustomerEmail(e.target.value)}
+                    onChange={(e) => {
+                      setCustomerEmail(e.target.value);
+                      if (errors.customerEmail) setErrors((prev) => ({ ...prev, customerEmail: '' }));
+                    }}
                     maxLength={160}
                     placeholder="you@example.com"
                     className="w-full min-h-[46px] px-3.5 py-2.5 rounded-lg border border-[#111111]/15 bg-[#F9F9F8] text-sm focus:border-[#111111] focus:outline-none"
@@ -774,13 +936,18 @@ export function QuoteBookingSection({
 
                 <div>
                   <label htmlFor="customerPhone" className="block text-sm font-medium mb-1.5">
-                    Phone number
+                    Phone number <span className="text-red-600" aria-hidden="true">*</span>
                   </label>
                   <input
                     id="customerPhone"
                     type="tel"
+                    required
+                    autoComplete="tel"
                     value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    onChange={(e) => {
+                      setCustomerPhone(e.target.value);
+                      if (errors.customerPhone) setErrors((prev) => ({ ...prev, customerPhone: '' }));
+                    }}
                     maxLength={30}
                     placeholder="(310) 555-0199"
                     className="w-full min-h-[46px] px-3.5 py-2.5 rounded-lg border border-[#111111]/15 bg-[#F9F9F8] text-sm tabular-nums focus:border-[#111111] focus:outline-none"
@@ -818,6 +985,12 @@ export function QuoteBookingSection({
                 </div>
               )}
 
+              {missingContactFields.length > 0 && (
+                <p className="text-xs text-[#7C7C78]">
+                  Required to submit: <span className="font-medium text-[#111111]">{missingContactFields.join(', ')}</span>.
+                </p>
+              )}
+
               <div className="pt-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <button
                   type="submit"
@@ -852,8 +1025,11 @@ export function QuoteBookingSection({
               hasMapsKey={hasMapsKey}
               origin={routeOrigin}
               destination={routeDestination}
+              originLabel={pickupAddress}
+              destinationLabel={destinationAddress}
               originCoords={pickupCoords}
               destinationCoords={destinationCoords}
+              fallbackDistanceMiles={fallbackDistanceMiles}
               metrics={routeMetrics}
               onMetrics={setRouteMetrics}
             />

@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useRef, useState } from 'react';
+import { FormEvent, lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { APIProvider } from '@vis.gl/react-google-maps';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { collection, doc, getDoc, getDocs, limit, query, where } from 'firebase/firestore';
@@ -40,7 +40,10 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { LuxuryImage } from './components/LuxuryImage';
 import { ServiceAreaMap } from './components/ServiceAreaMap';
 import { QuoteBookingSection, QuotePrefill } from './components/QuoteBookingSection';
-import { OwnerPortal } from './components/OwnerPortal';
+
+const OwnerPortal = lazy(() =>
+  import('./components/OwnerPortal').then((m) => ({ default: m.OwnerPortal }))
+);
 import {
   BrandKnotMark,
   ConciergeLineIllustration,
@@ -175,6 +178,7 @@ function ReferenceLuxuryApp() {
   const stepsTrackRef = useRef<HTMLDivElement | null>(null);
   const showcaseTrackRef = useRef<HTMLDivElement | null>(null);
   const testimonialsTrackRef = useRef<HTMLDivElement | null>(null);
+  const scrollRafRef = useRef<number | null>(null);
 
   // Quick request banner state on Home (flows directly into Book page)
   const [quickPickup, setQuickPickup] = useState('Rancho Palos Verdes, CA');
@@ -356,20 +360,24 @@ function ReferenceLuxuryApp() {
     setter: React.Dispatch<React.SetStateAction<number>>,
     maxIndex: number
   ) => {
-    const container = ref.current;
-    if (!container || container.children.length === 0) return;
-    const scrollLeft = container.scrollLeft;
-    let closest = 0;
-    let minDist = Infinity;
-    Array.from(container.children).forEach((child, idx) => {
-      const el = child as HTMLElement;
-      const dist = Math.abs(el.offsetLeft - container.offsetLeft - scrollLeft);
-      if (dist < minDist) {
-        minDist = dist;
-        closest = idx;
-      }
+    if (scrollRafRef.current !== null) return;
+    scrollRafRef.current = window.requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      const container = ref.current;
+      if (!container || container.children.length === 0) return;
+      const scrollLeft = container.scrollLeft;
+      let closest = 0;
+      let minDist = Infinity;
+      Array.from(container.children).forEach((child, idx) => {
+        const el = child as HTMLElement;
+        const dist = Math.abs(el.offsetLeft - container.offsetLeft - scrollLeft);
+        if (dist < minDist) {
+          minDist = dist;
+          closest = idx;
+        }
+      });
+      setter(Math.min(maxIndex, closest));
     });
-    setter(Math.min(maxIndex, closest));
   };
 
   const quickEstimate = calculateQuoteEstimate(
@@ -1830,15 +1838,19 @@ function ReferenceLuxuryApp() {
         </div>
       </footer>
 
-      {/* Owner Portal Overlay */}
-      <OwnerPortal
-        open={ownerPortalOpen}
-        onClose={() => setOwnerPortalOpen(false)}
-        authReady={authReady}
-        currentUser={currentUser}
-        pricing={pricing}
-        onPricingSaved={(next) => setPricing(next)}
-      />
+      {/* Owner Portal Overlay (Lazy-loaded on demand for faster initial load) */}
+      {ownerPortalOpen && (
+        <Suspense fallback={null}>
+          <OwnerPortal
+            open={ownerPortalOpen}
+            onClose={() => setOwnerPortalOpen(false)}
+            authReady={authReady}
+            currentUser={currentUser}
+            pricing={pricing}
+            onPricingSaved={(next) => setPricing(next)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

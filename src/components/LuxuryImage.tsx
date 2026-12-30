@@ -38,6 +38,8 @@ export function LuxuryImage({
         alt={alt}
         referrerPolicy="no-referrer"
         loading={priority ? 'eager' : 'lazy'}
+        decoding={priority ? 'sync' : 'async'}
+        fetchPriority={priority ? 'high' : 'low'}
         onError={() => setFailed(true)}
         className={className}
       />

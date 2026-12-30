@@ -47,6 +47,8 @@ export interface QuoteEstimateInput {
   distanceMiles: number | null;
   waitMinutes: number;
   passengers: number;
+  luggageCount?: number;
+  isEstimatedDistance?: boolean;
 }
 
 export interface QuoteEstimateResult {
@@ -59,24 +61,67 @@ function roundTo5(val: number): number {
   return Math.max(0, Math.round(val / 5) * 5);
 }
 
+// Fast local road-distance estimate between two coordinate pairs (~1.28x straight-line factor)
+export function estimateRoadDistanceMiles(
+  origin: { lat: number; lng: number } | null,
+  destination: { lat: number; lng: number } | null
+): number | null {
+  if (!origin || !destination) return null;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 3958.8; // Earth radius in miles
+  const dLat = toRad(destination.lat - origin.lat);
+  const dLng = toRad(destination.lng - origin.lng);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(origin.lat)) *
+      Math.cos(toRad(destination.lat)) *
+      Math.sin(dLng / 2) *
+      Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  const straightMiles = R * c;
+  if (!Number.isFinite(straightMiles) || straightMiles < 0.2) return null;
+  return straightMiles * 1.28;
+}
+
 export function calculateQuoteEstimate(
   input: QuoteEstimateInput,
   config: PricingConfig
 ): QuoteEstimateResult {
   const waitCharge = (Math.max(0, input.waitMinutes) / 60) * config.waitHourlyRate;
-  const suvPremium = input.vehicleClass === 'luxury_suv' ? 1.32 : 1.0;
+  const isSuv =
+    input.vehicleClass === 'luxury_suv' ||
+    input.passengers > 3 ||
+    (input.luggageCount ?? 0) > 4;
+  const suvPremium = isSuv ? 1.32 : 1.0;
 
-  // If Google Routes returned an exact distance, compute route-aware range
-  if (input.distanceMiles !== null && input.distanceMiles > 0 && input.serviceType !== 'hourly') {
-    const base = input.vehicleClass === 'luxury_suv' ? config.suvBase : config.sedanBase;
-    const distanceCost = input.distanceMiles * config.perMileRate * (input.vehicleClass === 'luxury_suv' ? 1.18 : 1);
+  // Hourly charter uses base 2-hour minimum plus any extra planned time
+  if (input.serviceType === 'hourly') {
+    const charterHours = Math.max(2, 2 + Math.max(0, input.waitMinutes) / 60);
+    const rateMult = isSuv ? 1.28 : 1.0;
+    const minPrice = roundTo5(config.hourlyMin * charterHours * rateMult);
+    const maxPrice = roundTo5(config.hourlyMax * charterHours * rateMult);
+    const hoursLabel =
+      charterHours % 1 === 0 ? `${charterHours}-hr` : `${charterHours.toFixed(1)}-hr`;
+    return {
+      minPrice,
+      maxPrice: Math.max(minPrice + 25, maxPrice),
+      basisLabel: `Indicative ${hoursLabel} private charter`,
+    };
+  }
+
+  // Use exact driving distance from Google Routes, or instant local coordinate estimate
+  if (input.distanceMiles !== null && input.distanceMiles > 0) {
+    const base = isSuv ? config.suvBase : config.sedanBase;
+    const distanceCost = input.distanceMiles * config.perMileRate * (isSuv ? 1.18 : 1);
     const serviceBuffer =
       input.serviceType === 'special_event'
-        ? 45
+        ? 55
+        : input.serviceType === 'corporate'
+        ? 30
+        : input.serviceType === 'airport_sna'
+        ? 25
         : input.serviceType === 'airport_lax'
         ? 18
-        : input.serviceType === 'airport_sna'
-        ? 20
         : 10;
 
     const raw = base + distanceCost + waitCharge + serviceBuffer;
@@ -85,11 +130,13 @@ export function calculateQuoteEstimate(
     return {
       minPrice,
       maxPrice: Math.max(minPrice + 20, maxPrice),
-      basisLabel: `Estimated for ${input.distanceMiles.toFixed(1)} mi route`,
+      basisLabel: input.isEstimatedDistance
+        ? `Estimated ~${input.distanceMiles.toFixed(1)} mi route`
+        : `Estimated for ${input.distanceMiles.toFixed(1)} mi route`,
     };
   }
 
-  // Otherwise return owner's configured indicative range for the selected service
+  // Immediate configured indicative range for the selected service category
   let baseMin = config.laxMin;
   let baseMax = config.laxMax;
   let basisLabel = 'Indicative service range';
@@ -110,11 +157,6 @@ export function calculateQuoteEstimate(
       baseMax = config.snaMax;
       basisLabel = 'South Bay to SNA guidance';
       break;
-    case 'hourly':
-      baseMin = config.hourlyMin * 2;
-      baseMax = config.hourlyMax * 2;
-      basisLabel = 'Indicative 2-hr minimum charter';
-      break;
     case 'corporate':
       baseMin = config.corporateMin;
       baseMax = config.corporateMax;
@@ -127,8 +169,8 @@ export function calculateQuoteEstimate(
       break;
   }
 
-  const adjustedMin = roundTo5(baseMin * (input.serviceType === 'hourly' ? (input.vehicleClass === 'luxury_suv' ? 1.25 : 1) : suvPremium) + waitCharge);
-  const adjustedMax = roundTo5(baseMax * (input.serviceType === 'hourly' ? (input.vehicleClass === 'luxury_suv' ? 1.25 : 1) : suvPremium) + waitCharge);
+  const adjustedMin = roundTo5(baseMin * suvPremium + waitCharge);
+  const adjustedMax = roundTo5(baseMax * suvPremium + waitCharge);
 
   return {
     minPrice: adjustedMin,

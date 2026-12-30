@@ -97,7 +97,8 @@ export function ServiceAreaMap({ hasMapsKey, onQuoteFromArea }: ServiceAreaMapPr
       : SERVICE_AREAS.filter((a) => a.category === activeFilter);
 
   const selectedArea =
-    SERVICE_AREAS.find((a) => a.id === selectedId) ?? SERVICE_AREAS[0];
+    selectedId ? SERVICE_AREAS.find((a) => a.id === selectedId) ?? null : null;
+  const displayArea = selectedArea ?? SERVICE_AREAS[0];
 
   const categories: Array<'All' | 'Core Peninsula' | 'South Bay' | 'Airport'> = [
     'All',
@@ -164,14 +165,14 @@ export function ServiceAreaMap({ hasMapsKey, onQuoteFromArea }: ServiceAreaMapPr
 
         <div className="mt-6 pt-5 border-t border-[#111111]/8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="max-w-xs">
-            <p className="text-sm font-semibold text-[#111111]">{selectedArea.name}</p>
+            <p className="text-sm font-semibold text-[#111111]">{displayArea.name}</p>
             <p className="text-xs text-[#7C7C78] leading-relaxed mt-1">
-              {selectedArea.description}
+              {displayArea.description}
             </p>
           </div>
           <button
             type="button"
-            onClick={() => onQuoteFromArea(selectedArea)}
+            onClick={() => onQuoteFromArea(displayArea)}
             className="inline-flex items-center gap-2 pl-4 pr-1.5 py-1.5 rounded-full bg-[#111111] text-white text-xs font-medium hover:bg-[#2A2A27] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <span>Quote Route</span>
@@ -182,7 +183,7 @@ export function ServiceAreaMap({ hasMapsKey, onQuoteFromArea }: ServiceAreaMapPr
         </div>
       </div>
 
-      <div className="lg:col-span-7 min-h-[420px] lg:min-h-[520px] rounded-xl overflow-hidden border border-[#111111]/10 bg-[#E8E8E5] relative">
+      <div className="lg:col-span-7 h-[420px] lg:h-[520px] rounded-xl overflow-hidden border border-[#111111]/10 bg-[#E8E8E5] relative">
         {hasMapsKey ? (
           <GoogleMap
             mapId="DEMO_MAP_ID"
@@ -193,7 +194,8 @@ export function ServiceAreaMap({ hasMapsKey, onQuoteFromArea }: ServiceAreaMapPr
             streetViewControl={false}
             mapTypeControl={false}
             internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
-            className="w-full h-full min-h-[420px]"
+            style={{ width: '100%', height: '100%' }}
+            className="w-full h-full"
           >
             <MapPanController selected={selectedArea} />
             {visibleAreas.map((area) => (
